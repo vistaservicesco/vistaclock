@@ -1,0 +1,28 @@
+{
+  "entries": [
+    {
+      "id": "8d39ee9e-fb81-48f6-ae11-7d6591f53872",
+      "worker": {
+        "value": "TEST",
+        "kind": "name"
+      },
+      "po": "TEST-001",
+      "action": "IN",
+      "timestamp": "2026-12-10T22:37:29.301+00:00",
+      "chicagoTime": "2026-12-10T16:37:29.301-06:00",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36"
+    },
+    {
+      "id": "86887113-028d-4a37-ae5d-055564713a7a",
+      "worker": {
+        "value": "TEST",
+        "kind": "name"
+      },
+      "po": "TEST-001",
+      "action": "OUT",
+      "timestamp": "2026-12-10T22:37:29.427+00:00",
+      "chicagoTime": "2026-12-10T16:37:29.427-06:00",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36"
+    }
+  ]
+}
