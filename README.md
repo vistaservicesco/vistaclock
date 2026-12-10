@@ -7,17 +7,23 @@ Review build for clock in / clock out. One page, no login. A worker enters a nam
 ```bash
 npm install
 npm test
-EXPORT_TOKEN=... DATABASE_URL=postgres://... npm start
+npm start
 ```
 
-`npm start` listens on `0.0.0.0:8080` unless `PORT` or `HOST` is set.
+`npm start` listens on `0.0.0.0:8080` unless `PORT` or `HOST` is set. `npm run build` applies `migrations/` when `DATABASE_URL` is set, and skips when it is not.
+
+## Grok Build app
+
+`cursor-app.json` asks Grok Build for managed Postgres and for a secret named `EXPORT_TOKEN`. The app does not contain a value for that secret. On the hosted app, Grok Build sets `DATABASE_URL`. You set `EXPORT_TOKEN` when the app asks for it.
+
+A hosted process (`NODE_ENV=production` or `CURSOR_APP_ID`) refuses to start without `DATABASE_URL`. It does not fall back to a file.
 
 ## Storage
 
-Each clock action appends one row. The app never updates or deletes rows. On Postgres, a trigger rejects `UPDATE` and `DELETE` on `entries`.
+Each clock action appends one row. The app never updates or deletes rows. A trigger rejects `UPDATE` and `DELETE` on `entries`.
 
-- When `DATABASE_URL` is set, rows go to that Postgres database, table `entries`. This is the store that survives a process restart and a new deploy.
-- When `DATABASE_URL` is unset, rows append to `data/entries.jsonl` (or `DATA_FILE`). That file survives a restart of the same process on the same disk. It does not survive a fresh deploy.
+- Hosted and any run with `DATABASE_URL`: Postgres table `entries`, created from `migrations/`.
+- Local runs without `DATABASE_URL`: `data/entries.jsonl` (or `DATA_FILE`). That file is for local tests. It is not the hosted store.
 
 ## Export
 

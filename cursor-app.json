@@ -1,0 +1,9 @@
+{
+  "database": "postgres",
+  "secrets": [
+    {
+      "name": "EXPORT_TOKEN",
+      "description": "Bearer token for GET /api/entries. You create the value and enter it when asked. The app reads the name EXPORT_TOKEN from the environment."
+    }
+  ]
+}

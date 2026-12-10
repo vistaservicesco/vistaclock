@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { migrate } from "../scripts/migrate.mjs";
 import { createApp } from "../src/app.js";
 import { openStore } from "../src/store.js";
 import { formatTimes } from "../src/time.js";
@@ -199,6 +200,15 @@ test("rate limit blocks extra clock posts from one IP", async () => {
   } finally {
     await ctx.stop();
   }
+});
+
+test("a hosted app does not fall back to a file when DATABASE_URL is missing", async () => {
+  await assert.rejects(() => openStore({ NODE_ENV: "production" }), /DATABASE_URL is required/);
+  await assert.rejects(() => openStore({ CURSOR_APP_ID: "app_test" }), /DATABASE_URL is required/);
+});
+
+test("migrate does nothing until DATABASE_URL is provided", async () => {
+  assert.deepEqual(await migrate({}), { applied: [], skipped: true });
 });
 
 test("export stays closed when EXPORT_TOKEN is unset", async () => {

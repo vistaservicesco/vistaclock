@@ -1,9 +1,15 @@
 import { createApp } from "./app.js";
 import { openStore } from "./store.js";
 
-const store = await openStore(process.env);
+let store;
+try {
+  store = await openStore(process.env);
+} catch (err) {
+  console.error(err.message);
+  process.exit(1);
+}
 if (store.kind !== "postgres") {
-  console.warn("DATABASE_URL is not set. Entries are in a local file and will not survive a new deploy.");
+  console.warn("DATABASE_URL is not set. Local entries are in a file. The hosted app uses Postgres only.");
 }
 const app = createApp({
   store,

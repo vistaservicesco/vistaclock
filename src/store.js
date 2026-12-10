@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { open as openFile, mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import pg from "pg";
+import { migrate } from "../scripts/migrate.mjs";
 
 const LIST_CAP = 5001;
 
@@ -24,34 +25,8 @@ function toPublic(row) {
   };
 }
 
-async function ensureSchema(pool) {
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS entries (
-      seq BIGSERIAL PRIMARY KEY,
-      id TEXT NOT NULL UNIQUE,
-      worker_value TEXT NOT NULL,
-      worker_kind TEXT NOT NULL,
-      po TEXT NOT NULL,
-      action TEXT NOT NULL,
-      server_time TIMESTAMPTZ NOT NULL,
-      timestamp_iso TEXT NOT NULL,
-      chicago_time TEXT NOT NULL,
-      user_agent TEXT NOT NULL
-    )
-  `);
-  await pool.query(`
-    CREATE OR REPLACE FUNCTION entries_append_only() RETURNS trigger AS $$
-    BEGIN
-      RAISE EXCEPTION 'entries are append-only';
-    END;
-    $$ LANGUAGE plpgsql
-  `);
-  await pool.query("DROP TRIGGER IF EXISTS entries_no_update ON entries");
-  await pool.query(`
-    CREATE TRIGGER entries_no_update
-    BEFORE UPDATE OR DELETE ON entries
-    FOR EACH ROW EXECUTE FUNCTION entries_append_only()
-  `);
+export function isHosted(env) {
+  return env.NODE_ENV === "production" || Boolean(env.CURSOR_APP_ID);
 }
 
 async function openPostgres(connectionString) {
@@ -61,7 +36,6 @@ async function openPostgres(connectionString) {
     max: 5,
     ssl: local ? undefined : { rejectUnauthorized: false },
   });
-  await ensureSchema(pool);
   return {
     kind: "postgres",
     async append(entry) {
@@ -186,7 +160,11 @@ async function openJsonl(file) {
 
 export async function openStore(env = process.env) {
   if (env.DATABASE_URL) {
+    await migrate(env);
     return openPostgres(env.DATABASE_URL);
+  }
+  if (isHosted(env)) {
+    throw new Error("DATABASE_URL is required. The hosted app stores entries only in the Postgres database Grok Build provisions.");
   }
   const file = env.DATA_FILE || path.join(process.cwd(), "data", "entries.jsonl");
   return openJsonl(file);
