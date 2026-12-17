@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import { renderPage } from "./page.js";
 import { staticAssets } from "./static-assets.js";
@@ -18,6 +18,8 @@ const staticFiles = Object.fromEntries(
 
 const BODY_LIMIT = 2048;
 const EXPORT_CAP = 5000;
+const SESSION_COOKIE = "vista_clock_session";
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 function clientIp(req) {
   // Use the TCP peer only. X-Forwarded-For is visitor-controlled and must not
@@ -61,6 +63,82 @@ function authorized(header, token) {
     return { configured: true, ok: false };
   }
   return { configured: true, ok: timingSafeEqual(presented, expected) };
+}
+
+function parseCookies(header) {
+  const out = Object.create(null);
+  if (typeof header !== "string" || !header) return out;
+  for (const part of header.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    const value = part.slice(idx + 1).trim();
+    if (key) out[key] = value;
+  }
+  return out;
+}
+
+function signSession(expMs, nonce, secret) {
+  return createHmac("sha256", secret).update(`${expMs}.${nonce}`).digest("base64url");
+}
+
+function cookieSecure(req) {
+  const proto = req.headers["x-forwarded-proto"];
+  if (typeof proto === "string") return proto.split(",")[0].trim() === "https";
+  return process.env.NODE_ENV === "production";
+}
+
+function mintSessionCookie(req, secret, nowMs = Date.now()) {
+  const expMs = nowMs + SESSION_TTL_MS;
+  const nonce = randomBytes(16).toString("base64url");
+  const sig = signSession(expMs, nonce, secret);
+  const value = `${expMs}.${nonce}.${sig}`;
+  const maxAge = Math.floor(SESSION_TTL_MS / 1000);
+  const secure = cookieSecure(req) ? "; Secure" : "";
+  return {
+    value,
+    header: `${SESSION_COOKIE}=${value}; Path=/; HttpOnly${secure}; SameSite=Strict; Max-Age=${maxAge}`,
+  };
+}
+
+function clearSessionCookie(req) {
+  const secure = cookieSecure(req) ? "; Secure" : "";
+  return `${SESSION_COOKIE}=; Path=/; HttpOnly${secure}; SameSite=Strict; Max-Age=0`;
+}
+
+function sessionOk(req, secret) {
+  if (!secret) return false;
+  const cookies = parseCookies(req.headers.cookie);
+  const raw = cookies[SESSION_COOKIE];
+  if (!raw) return false;
+  const parts = raw.split(".");
+  if (parts.length !== 3) return false;
+  const [expRaw, nonce, sig] = parts;
+  const expMs = Number(expRaw);
+  if (!Number.isFinite(expMs) || expMs < Date.now()) return false;
+  if (!nonce || !sig) return false;
+  const expected = Buffer.from(signSession(expMs, nonce, secret));
+  const presented = Buffer.from(sig);
+  if (presented.length !== expected.length) {
+    timingSafeEqual(expected, expected);
+    return false;
+  }
+  return timingSafeEqual(presented, expected);
+}
+
+function sameOriginWrite(req) {
+  const site = req.headers["sec-fetch-site"];
+  if (site === "same-origin" || site === "none") return true;
+  if (typeof site === "string" && site.length) return false;
+  const origin = req.headers.origin;
+  if (!origin || origin === "null") return false;
+  try {
+    const host = req.headers.host;
+    if (!host) return false;
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
 }
 
 function send(res, status, body, type = "application/json; charset=utf-8", extra = {}) {
@@ -128,6 +206,65 @@ export function createApp({
         return;
       }
 
+      if (url.pathname === "/api/session" && method === "GET") {
+        if (!clockToken) {
+          send(res, 503, { error: "admin unlock is not configured", unlocked: false });
+          return;
+        }
+        send(res, 200, { unlocked: sessionOk(req, clockToken) });
+        return;
+      }
+
+      if (url.pathname === "/api/unlock") {
+        if (method !== "POST") {
+          send(res, 405, { error: "method not allowed" }, "application/json; charset=utf-8", {
+            headers: { allow: "POST" },
+          });
+          return;
+        }
+        if (!sameOriginWrite(req)) {
+          send(res, 403, { error: "forbidden" });
+          return;
+        }
+        const auth = authorized(req.headers.authorization, clockToken);
+        if (!auth.configured) {
+          send(res, 503, { error: "admin unlock is not configured" });
+          return;
+        }
+        if (!auth.ok) {
+          if (!allowClockAuthFail(ip)) {
+            send(res, 429, { error: "too many requests" }, "application/json; charset=utf-8", {
+              headers: { "retry-after": "60" },
+            });
+            return;
+          }
+          send(res, 401, { error: "unauthorized" });
+          return;
+        }
+        const session = mintSessionCookie(req, clockToken, now().getTime());
+        send(res, 200, { unlocked: true }, "application/json; charset=utf-8", {
+          headers: { "set-cookie": session.header },
+        });
+        return;
+      }
+
+      if (url.pathname === "/api/lock") {
+        if (method !== "POST") {
+          send(res, 405, { error: "method not allowed" }, "application/json; charset=utf-8", {
+            headers: { allow: "POST" },
+          });
+          return;
+        }
+        if (!sameOriginWrite(req)) {
+          send(res, 403, { error: "forbidden" });
+          return;
+        }
+        send(res, 200, { unlocked: false }, "application/json; charset=utf-8", {
+          headers: { "set-cookie": clearSessionCookie(req) },
+        });
+        return;
+      }
+
       if (url.pathname === "/api/clock") {
         if (method !== "POST") {
           send(res, 405, { error: "method not allowed" }, "application/json; charset=utf-8", {
@@ -141,12 +278,13 @@ export function createApp({
           });
           return;
         }
-        const auth = authorized(req.headers.authorization, clockToken);
-        if (!auth.configured) {
-          send(res, 503, { error: "clock sign-in is not configured" });
+        if (!clockToken) {
+          send(res, 503, { error: "admin unlock is not configured" });
           return;
         }
-        if (!auth.ok) {
+        const bearer = authorized(req.headers.authorization, clockToken);
+        const unlocked = bearer.ok || sessionOk(req, clockToken);
+        if (!unlocked) {
           if (!allowClockAuthFail(ip)) {
             send(res, 429, { error: "too many requests" }, "application/json; charset=utf-8", {
               headers: { "retry-after": "60" },
@@ -154,6 +292,10 @@ export function createApp({
             return;
           }
           send(res, 401, { error: "unauthorized" });
+          return;
+        }
+        if (!bearer.ok && !sameOriginWrite(req)) {
+          send(res, 403, { error: "forbidden" });
           return;
         }
         const raw = await readBody(req);
