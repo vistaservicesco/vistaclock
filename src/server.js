@@ -14,6 +14,8 @@ if (store.kind !== "postgres") {
 const app = createApp({
   store,
   exportToken: process.env.EXPORT_TOKEN || "",
+  // Workers sign in with this token (ADMIN_PASSWORD) before clock entries are accepted.
+  clockToken: process.env.ADMIN_PASSWORD || "",
 });
 const port = Number(process.env.PORT || 8080);
 const host = process.env.HOST || "0.0.0.0";

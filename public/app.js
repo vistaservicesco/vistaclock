@@ -1,11 +1,15 @@
+const TOKEN_KEY = "vista-clock-token";
 const WORKER_KEY = "vista-clock-worker";
 const PO_KEY = "vista-clock-po";
 const NAME_MAX = 80;
 const PO_MAX = 60;
+const TOKEN_MAX = 200;
 
 const form = document.querySelector("#clock-form");
+const tokenInput = document.querySelector("#token");
 const workerInput = document.querySelector("#worker");
 const poInput = document.querySelector("#po");
+const tokenError = document.querySelector("#token-error");
 const workerError = document.querySelector("#worker-error");
 const poError = document.querySelector("#po-error");
 const inButton = document.querySelector("#clock-in");
@@ -22,6 +26,14 @@ let busy = false;
 
 function hasControl(value) {
   return /[\u0000-\u001F\u007F]/.test(value);
+}
+
+function parseToken(input) {
+  const value = input.trim();
+  if (!value) return { ok: false, error: "Sign-in token is required" };
+  if (hasControl(value)) return { ok: false, error: "Sign-in token contains invalid characters" };
+  if (value.length > TOKEN_MAX) return { ok: false, error: "Sign-in token is too long" };
+  return { ok: true, value };
 }
 
 function parseWorker(input) {
@@ -62,18 +74,22 @@ function writeStored(key, value) {
 }
 
 function sync() {
+  const token = parseToken(tokenInput.value);
   const worker = parseWorker(workerInput.value);
   const po = parsePo(poInput.value);
+  tokenError.textContent = tokenInput.value.trim() && !token.ok ? token.error : "";
   workerError.textContent = workerInput.value.trim() && !worker.ok ? worker.error : "";
   poError.textContent = poInput.value.trim() && !po.ok ? po.error : "";
-  const ready = worker.ok && po.ok && !busy;
+  const ready = token.ok && worker.ok && po.ok && !busy;
   inButton.disabled = !ready;
   outButton.disabled = !ready;
+  if (token.ok) writeStored(TOKEN_KEY, token.value);
+  else if (!tokenInput.value.trim()) writeStored(TOKEN_KEY, "");
   if (worker.ok) writeStored(WORKER_KEY, worker.value);
   else if (!workerInput.value.trim()) writeStored(WORKER_KEY, "");
   if (po.ok) writeStored(PO_KEY, po.value);
   else if (!poInput.value.trim()) writeStored(PO_KEY, "");
-  return { worker, po, ready: worker.ok && po.ok };
+  return { token, worker, po, ready: token.ok && worker.ok && po.ok };
 }
 
 function prettyChicago(iso) {
@@ -109,14 +125,17 @@ function showFailure(message) {
 }
 
 async function clock(action) {
-  const { worker, po, ready } = sync();
+  const { token, worker, po, ready } = sync();
   if (!ready || busy) return;
   busy = true;
   sync();
   try {
     const response = await fetch("/api/clock", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${token.value}`,
+      },
       body: JSON.stringify({ worker: worker.value, po: po.value, action }),
     });
     let body = {};
@@ -138,8 +157,10 @@ async function clock(action) {
   }
 }
 
+tokenInput.value = readStored(TOKEN_KEY);
 workerInput.value = readStored(WORKER_KEY);
 poInput.value = readStored(PO_KEY);
+tokenInput.addEventListener("input", sync);
 workerInput.addEventListener("input", sync);
 poInput.addEventListener("input", sync);
 form.addEventListener("submit", (event) => event.preventDefault());

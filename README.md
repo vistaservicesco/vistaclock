@@ -1,6 +1,6 @@
 # Vista Services Co. clock
 
-Review build for clock in / clock out. One page, no login. A worker enters a name or a 4-digit PIN and a PO number or job name, then taps CLOCK IN or CLOCK OUT.
+Review build for clock in / clock out. One page. A worker signs in with the shared token, enters a name or a 4-digit PIN and a PO number or job name, then taps CLOCK IN or CLOCK OUT.
 
 ## Run
 
@@ -14,7 +14,7 @@ npm start
 
 ## Grok Build app
 
-`cursor-app.json` asks Grok Build for managed Postgres and for a secret named `EXPORT_TOKEN`. The app does not contain a value for that secret. On the hosted app, Grok Build sets `DATABASE_URL`. You set `EXPORT_TOKEN` when the app asks for it.
+`cursor-app.json` asks Grok Build for managed Postgres and for secrets named `ADMIN_PASSWORD` and `EXPORT_TOKEN`. The app does not contain values for those secrets. On the hosted app, Grok Build sets `DATABASE_URL`. You set `ADMIN_PASSWORD` (the worker sign-in token) and `EXPORT_TOKEN` when the app asks for them.
 
 A hosted process (`NODE_ENV=production` or `CURSOR_APP_ID`) refuses to start without `DATABASE_URL`. It does not fall back to a file.
 
@@ -57,11 +57,16 @@ A normal response:
 
 If more than 5000 rows match, the body is `{ "entries": [ ...5000 ], "truncated": true }`. Call again with `since` set to the last returned id.
 
+## Clock sign-in
+
+`POST /api/clock` requires `Authorization: Bearer <ADMIN_PASSWORD>`. Workers enter that value in the Sign-in token field. If `ADMIN_PASSWORD` is unset, the route returns 503. A missing or wrong token returns 401.
+
 ## Guards
 
+- Sign-in token: required on every clock post (`ADMIN_PASSWORD`).
 - Name: required, trimmed, at most 80 characters. An all-digit value must be exactly 4 digits and is stored as a PIN.
 - PO number / job name: required, trimmed, at most 60 characters.
-- Clock posts: 30 per IP per minute (429 after that).
+- Clock posts: 30 per IP per minute (429 after that). Failed sign-in attempts: 10 per IP per minute.
 - Request body: 2 KB.
 
 ## Page
