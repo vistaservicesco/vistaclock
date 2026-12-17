@@ -24,6 +24,7 @@ async function start(options = {}) {
     adminPassword,
     jobCostingLogsDir: options.jobCostingLogsDir || "",
     clockLimit: options.clockLimit || { windowMs: 60_000, max: 30 },
+    clockPinFailLimit: options.clockPinFailLimit,
     exportLimit: options.exportLimit,
     exportAuthFailLimit: options.exportAuthFailLimit,
     now: options.now,
@@ -120,7 +121,8 @@ test("PIN clock-in opens a shift and clock-out closes the same row with hours", 
   try {
     const seeded = await seedWorkerAndPo(ctx);
     const unknown = await clock(ctx.base, { pin: "9999", po: seeded.po, action: "IN" });
-    assert.equal(unknown.status, 401);
+    assert.equal(unknown.status, 400);
+    assert.deepEqual(await unknown.json(), { error: "Unable to complete this clock action" });
 
     const missingPo = await clock(ctx.base, { pin: seeded.pin, action: "IN" });
     assert.equal(missingPo.status, 400);
@@ -136,7 +138,8 @@ test("PIN clock-in opens a shift and clock-out closes the same row with hours", 
     assert.match(inBody.entry.clockIn.timestamp, ISO);
 
     const duplicate = await clock(ctx.base, { pin: seeded.pin, po: seeded.po, action: "IN" });
-    assert.equal(duplicate.status, 409);
+    assert.equal(duplicate.status, 400);
+    assert.deepEqual(await duplicate.json(), { error: "Unable to complete this clock action" });
 
     const open = await fetch(`${ctx.base}/api/admin/open-shifts`, {
       headers: await adminHeaders(ctx.adminPassword),
@@ -271,6 +274,30 @@ test("forged X-Forwarded-For does not bypass the clock rate limit", async () => 
     });
     assert.equal(first.status, 201);
     assert.equal(second.status, 429);
+  } finally {
+    await ctx.stop();
+  }
+});
+
+test("failed PIN attempts are locked out without revealing whether the PIN exists", async () => {
+  const ctx = await start({
+    clockLimit: { windowMs: 60_000, max: 100 },
+    clockPinFailLimit: { windowMs: 15 * 60_000, max: 3 },
+  });
+  try {
+    await seedWorkerAndPo(ctx, { pin: "7777" });
+    const first = await clock(ctx.base, { pin: "0000", po: "PO-100", action: "IN" });
+    const second = await clock(ctx.base, { pin: "0001", po: "PO-100", action: "IN" });
+    const third = await clock(ctx.base, { pin: "0002", po: "PO-100", action: "IN" });
+    const fourth = await clock(ctx.base, { pin: "0003", po: "PO-100", action: "IN" });
+    assert.equal(first.status, 400);
+    assert.deepEqual(await first.json(), { error: "Unable to complete this clock action" });
+    assert.equal(second.status, 400);
+    assert.equal(third.status, 400);
+    assert.equal(fourth.status, 429);
+
+    const idleOut = await clock(ctx.base, { pin: "7777", action: "OUT" });
+    assert.equal(idleOut.status, 429);
   } finally {
     await ctx.stop();
   }

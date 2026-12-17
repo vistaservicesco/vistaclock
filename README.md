@@ -85,7 +85,8 @@ If more than 5000 rows match, the body is `{ "entries": [ ...5000 ], "truncated"
 
 - PIN: exactly 4 digits, must match a worker
 - PO on clock-in: required, must be an active list entry, at most 60 characters
-- Clock posts: 30 per IP per minute (429 after that)
+- Clock posts: 20 per IP per minute (429 after that)
+- Failed PIN guesses: 5 per IP per 15 minutes (429 after that). Failed clock responses do not say whether a PIN is assigned.
 - Request body: 2 KB
 
 ## Page

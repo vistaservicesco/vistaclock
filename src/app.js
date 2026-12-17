@@ -42,22 +42,31 @@ function userAgent(req) {
 
 function createLimiter({ windowMs, max }) {
   const hits = new Map();
-  return (key) => {
-    const now = Date.now();
+  function prune(now) {
+    if (hits.size <= 5000) return;
+    for (const [id, stamps] of hits) {
+      if (stamps.every((stamp) => now - stamp >= windowMs)) hits.delete(id);
+    }
+  }
+  function recentFor(key, now = Date.now()) {
     const recent = (hits.get(key) || []).filter((stamp) => now - stamp < windowMs);
+    hits.set(key, recent);
+    return recent;
+  }
+  const allow = (key) => {
+    const now = Date.now();
+    const recent = recentFor(key, now);
     if (recent.length >= max) {
-      hits.set(key, recent);
+      prune(now);
       return false;
     }
     recent.push(now);
     hits.set(key, recent);
-    if (hits.size > 5000) {
-      for (const [id, stamps] of hits) {
-        if (stamps.every((stamp) => now - stamp >= windowMs)) hits.delete(id);
-      }
-    }
+    prune(now);
     return true;
   };
+  allow.isLimited = (key) => recentFor(key).length >= max;
+  return allow;
 }
 
 function authorized(header, token) {
@@ -118,20 +127,42 @@ async function readJson(req) {
   return payload;
 }
 
+const CLOCK_FAIL = "Unable to complete this clock action";
+
 export function createApp({
   store,
   exportToken = "",
   adminPassword = "",
   jobCostingLogsDir = "",
   clockLimit,
+  clockPinFailLimit,
   exportLimit,
   exportAuthFailLimit,
   now = () => new Date(),
 }) {
-  const allowClock = createLimiter(clockLimit || { windowMs: 60_000, max: 30 });
+  const allowClock = createLimiter(clockLimit || { windowMs: 60_000, max: 20 });
+  const allowClockPinFail = createLimiter(clockPinFailLimit || { windowMs: 15 * 60_000, max: 5 });
   const allowExport = createLimiter(exportLimit || { windowMs: 60_000, max: 60 });
   const allowExportAuthFail = createLimiter(exportAuthFailLimit || { windowMs: 60_000, max: 10 });
   const allowAdminAuthFail = createLimiter({ windowMs: 60_000, max: 10 });
+
+  function sendClockPinLock(res) {
+    send(res, 429, { error: "too many requests" }, "application/json; charset=utf-8", {
+      headers: { "retry-after": "900" },
+    });
+  }
+
+  function sendClockFailure(res, ip, { pinFailed = false } = {}) {
+    if (pinFailed) {
+      if (!allowClockPinFail(ip)) {
+        sendClockPinLock(res);
+        return;
+      }
+    }
+    // Same status and body for unknown PIN, wrong shift state, and other clock denials
+    // so responses do not reveal whether a PIN is assigned.
+    send(res, 400, { error: CLOCK_FAIL });
+  }
 
   function requireAdmin(req, res) {
     const auth = authorized(req.headers.authorization, adminPassword);
@@ -195,6 +226,10 @@ export function createApp({
           });
           return;
         }
+        if (allowClockPinFail.isLimited(ip)) {
+          sendClockPinLock(res);
+          return;
+        }
         const payload = await readJson(req);
         const pin = parsePin(payload.pin ?? payload.worker);
         if (!pin.ok) {
@@ -207,28 +242,40 @@ export function createApp({
           return;
         }
         const times = formatTimes(now());
-        if (action.value === "IN") {
-          const po = parsePo(payload.po);
-          if (!po.ok) {
-            send(res, 400, { error: po.error });
+        try {
+          if (action.value === "IN") {
+            const po = parsePo(payload.po);
+            if (!po.ok) {
+              send(res, 400, { error: po.error });
+              return;
+            }
+            const entry = await store.clockIn({
+              pin: pin.value,
+              po: po.value,
+              clockIn: times,
+              userAgent: userAgent(req),
+            });
+            send(res, 201, { entry });
             return;
           }
-          const entry = await store.clockIn({
+          const entry = await store.clockOut({
             pin: pin.value,
-            po: po.value,
-            clockIn: times,
+            clockOut: times,
             userAgent: userAgent(req),
           });
-          send(res, 201, { entry });
+          send(res, 200, { entry });
           return;
+        } catch (err) {
+          if (err.status === 401) {
+            sendClockFailure(res, ip, { pinFailed: true });
+            return;
+          }
+          if (err.status === 400 || err.status === 409) {
+            sendClockFailure(res, ip);
+            return;
+          }
+          throw err;
         }
-        const entry = await store.clockOut({
-          pin: pin.value,
-          clockOut: times,
-          userAgent: userAgent(req),
-        });
-        send(res, 200, { entry });
-        return;
       }
 
       if (url.pathname === "/api/entries") {
