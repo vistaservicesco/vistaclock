@@ -1,29 +1,21 @@
 import { timingSafeEqual } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { renderAdminPage, renderPage } from "./page.js";
+import { staticAssets } from "./static-assets.js";
 import { formatTimes } from "./time.js";
 import { parseAction, parsePin, parsePo, parseSince, parseWorkerName } from "./validate.js";
 
-const publicRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../public");
 const pageHtml = renderPage();
 const adminHtml = renderAdminPage();
-const staticFiles = {
-  "/app.css": { type: "text/css; charset=utf-8", body: readFileSync(path.join(publicRoot, "app.css")) },
-  "/app.js": { type: "text/javascript; charset=utf-8", body: readFileSync(path.join(publicRoot, "app.js")) },
-  "/admin.js": { type: "text/javascript; charset=utf-8", body: readFileSync(path.join(publicRoot, "admin.js")) },
-  "/robots.txt": { type: "text/plain; charset=utf-8", body: readFileSync(path.join(publicRoot, "robots.txt")) },
-  "/fonts/montserrat-400.woff2": {
-    type: "font/woff2",
-    body: readFileSync(path.join(publicRoot, "fonts/montserrat-400.woff2")),
-  },
-  "/fonts/montserrat-700.woff2": {
-    type: "font/woff2",
-    body: readFileSync(path.join(publicRoot, "fonts/montserrat-700.woff2")),
-  },
-};
+const staticFiles = Object.fromEntries(
+  staticAssets.map((asset) => [
+    asset.path,
+    {
+      type: asset.type,
+      body: asset.encoding === "base64" ? Buffer.from(asset.body, "base64") : asset.body,
+    },
+  ]),
+);
 
 const BODY_LIMIT = 2048;
 const EXPORT_CAP = 5000;
