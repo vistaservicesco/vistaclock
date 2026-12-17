@@ -7,8 +7,9 @@
   },
   "scripts": {
     "start": "node src/server.js",
-    "build": "node scripts/migrate.mjs",
-    "test": "node --test"
+    "pack": "node scripts/pack-static.mjs",
+    "build": "node scripts/pack-static.mjs && node scripts/migrate.mjs",
+    "test": "node --test --test-concurrency=1"
   },
   "dependencies": {
     "pg": "^8.13.1"

@@ -5,27 +5,35 @@ function hasControl(value) {
   return /[\u0000-\u001F\u007F]/.test(value);
 }
 
-export function parseWorker(input) {
+export function parsePin(input) {
+  if (typeof input !== "string" && typeof input !== "number") {
+    return { ok: false, error: "PIN must be exactly 4 digits" };
+  }
+  const value = String(input).trim();
+  if (!/^\d{4}$/.test(value)) {
+    return { ok: false, error: "PIN must be exactly 4 digits" };
+  }
+  return { ok: true, value };
+}
+
+export function parseWorkerName(input) {
   if (typeof input !== "string") {
-    return { ok: false, error: "Name or 4-digit PIN is required" };
+    return { ok: false, error: "Worker name is required" };
   }
   const value = input.trim();
   if (!value) {
-    return { ok: false, error: "Name or 4-digit PIN is required" };
+    return { ok: false, error: "Worker name is required" };
   }
   if (hasControl(value)) {
-    return { ok: false, error: "Name or PIN contains invalid characters" };
-  }
-  if (/^\d+$/.test(value)) {
-    if (!/^\d{4}$/.test(value)) {
-      return { ok: false, error: "PIN must be exactly 4 digits" };
-    }
-    return { ok: true, value, kind: "pin" };
+    return { ok: false, error: "Worker name contains invalid characters" };
   }
   if (value.length > NAME_MAX) {
-    return { ok: false, error: "Name must be 80 characters or fewer" };
+    return { ok: false, error: "Worker name must be 80 characters or fewer" };
   }
-  return { ok: true, value, kind: "name" };
+  if (/^\d+$/.test(value)) {
+    return { ok: false, error: "Worker name cannot be only digits" };
+  }
+  return { ok: true, value };
 }
 
 export function parsePo(input) {
@@ -66,3 +74,5 @@ export function parseSince(raw) {
   }
   return { sinceId: raw };
 }
+
+export { NAME_MAX, PO_MAX };

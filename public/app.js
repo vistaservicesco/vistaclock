@@ -1,79 +1,38 @@
-const WORKER_KEY = "vista-clock-worker";
-const PO_KEY = "vista-clock-po";
-const NAME_MAX = 80;
-const PO_MAX = 60;
-
 const form = document.querySelector("#clock-form");
-const workerInput = document.querySelector("#worker");
-const poInput = document.querySelector("#po");
-const workerError = document.querySelector("#worker-error");
+const pinDisplay = document.querySelector("#pin-display");
+const pinError = document.querySelector("#pin-error");
+const keypad = document.querySelector("#keypad");
+const poSelect = document.querySelector("#po");
 const poError = document.querySelector("#po-error");
 const inButton = document.querySelector("#clock-in");
 const outButton = document.querySelector("#clock-out");
 const result = document.querySelector("#result");
 const resultKicker = document.querySelector("#result-kicker");
 const resultAction = document.querySelector("#result-action");
+const resultWorker = document.querySelector("#result-worker");
 const resultPo = document.querySelector("#result-po");
 const resultTime = document.querySelector("#result-time");
+const resultHours = document.querySelector("#result-hours");
+const resultHoursValue = document.querySelector("#result-hours-value");
 const resultChicago = document.querySelector("#result-chicago");
 const resultServer = document.querySelector("#result-server");
 
+let pin = "";
 let busy = false;
+let purchaseOrders = [];
 
-function hasControl(value) {
-  return /[\u0000-\u001F\u007F]/.test(value);
-}
-
-function parseWorker(input) {
-  const value = input.trim();
-  if (!value) return { ok: false, error: "Name or 4-digit PIN is required" };
-  if (hasControl(value)) return { ok: false, error: "Name or PIN contains invalid characters" };
-  if (/^\d+$/.test(value)) {
-    if (!/^\d{4}$/.test(value)) return { ok: false, error: "PIN must be exactly 4 digits" };
-    return { ok: true, value, kind: "pin" };
-  }
-  if (value.length > NAME_MAX) return { ok: false, error: "Name must be 80 characters or fewer" };
-  return { ok: true, value, kind: "name" };
-}
-
-function parsePo(input) {
-  const value = input.trim();
-  if (!value) return { ok: false, error: "PO number / job name is required" };
-  if (hasControl(value)) return { ok: false, error: "PO number / job name contains invalid characters" };
-  if (value.length > PO_MAX) return { ok: false, error: "PO number / job name must be 60 characters or fewer" };
-  return { ok: true, value };
-}
-
-function readStored(key) {
-  try {
-    return localStorage.getItem(key) || "";
-  } catch {
-    return "";
-  }
-}
-
-function writeStored(key, value) {
-  try {
-    if (value) localStorage.setItem(key, value);
-    else localStorage.removeItem(key);
-  } catch {
-    /* private mode */
-  }
+function syncPinDisplay() {
+  pinDisplay.textContent = pin.padEnd(4, "•").split("").join(" ");
 }
 
 function sync() {
-  const worker = parseWorker(workerInput.value);
-  const po = parsePo(poInput.value);
-  workerError.textContent = workerInput.value.trim() && !worker.ok ? worker.error : "";
-  poError.textContent = poInput.value.trim() && !po.ok ? po.error : "";
-  const ready = worker.ok && po.ok && !busy;
-  inButton.disabled = !ready;
-  outButton.disabled = !ready;
-  if (worker.ok) writeStored(WORKER_KEY, worker.value);
-  else if (!workerInput.value.trim()) writeStored(WORKER_KEY, "");
-  if (po.ok) writeStored(PO_KEY, po.value);
-  else if (!poInput.value.trim()) writeStored(PO_KEY, "");
-  return { worker, po, ready: worker.ok && po.ok };
+  const pinReady = /^\d{4}$/.test(pin);
+  const poReady = Boolean(poSelect.value);
+  pinError.textContent = pin && !pinReady ? "PIN must be exactly 4 digits" : "";
+  poError.textContent = "";
+  inButton.disabled = !(pinReady && poReady && !busy);
+  outButton.disabled = !(pinReady && !busy);
+  return { pinReady, poReady };
 }
 
 function prettyChicago(iso) {
@@ -86,15 +45,24 @@ function prettyChicago(iso) {
   return `${months[Number(match[2]) - 1]} ${Number(match[3])}, ${match[1]}, ${hour}:${match[5]} ${suffix} CT`;
 }
 
-function showSuccess(entry) {
+function showSuccess(entry, action) {
   result.hidden = false;
   result.dataset.state = "ok";
   resultKicker.textContent = "Saved";
-  resultAction.textContent = entry.action === "IN" ? "CLOCK IN" : "CLOCK OUT";
+  resultAction.textContent = action === "IN" ? "CLOCK IN" : "CLOCK OUT";
+  resultWorker.textContent = entry.worker?.name || "";
   resultPo.textContent = entry.po;
-  resultTime.textContent = prettyChicago(entry.chicagoTime);
-  resultChicago.textContent = `Chicago: ${entry.chicagoTime}`;
-  resultServer.textContent = `Server: ${entry.timestamp}`;
+  const stamp = action === "IN" ? entry.clockIn : entry.clockOut;
+  resultTime.textContent = prettyChicago(stamp?.chicagoTime);
+  if (action === "OUT" && entry.hours != null) {
+    resultHours.hidden = false;
+    resultHoursValue.textContent = String(entry.hours);
+  } else {
+    resultHours.hidden = true;
+    resultHoursValue.textContent = "";
+  }
+  resultChicago.textContent = stamp ? `Chicago: ${stamp.chicagoTime}` : "";
+  resultServer.textContent = stamp ? `Server: ${stamp.timestamp}` : "";
 }
 
 function showFailure(message) {
@@ -102,22 +70,60 @@ function showFailure(message) {
   result.dataset.state = "error";
   resultKicker.textContent = "Not saved";
   resultAction.textContent = message;
+  resultWorker.textContent = "";
   resultPo.textContent = "";
   resultTime.textContent = "";
+  resultHours.hidden = true;
+  resultHoursValue.textContent = "";
   resultChicago.textContent = "";
   resultServer.textContent = "";
 }
 
+function fillPurchaseOrders(list) {
+  purchaseOrders = list || [];
+  const current = poSelect.value;
+  poSelect.innerHTML = "";
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = purchaseOrders.length ? "Select a PO or job" : "No PO numbers yet — ask admin";
+  poSelect.appendChild(placeholder);
+  for (const po of purchaseOrders) {
+    const option = document.createElement("option");
+    option.value = po.code;
+    option.textContent = po.label ? `${po.code} — ${po.label}` : po.code;
+    poSelect.appendChild(option);
+  }
+  if (current && purchaseOrders.some((po) => po.code === current)) {
+    poSelect.value = current;
+  }
+  sync();
+}
+
+async function loadPurchaseOrders() {
+  try {
+    const response = await fetch("/api/pos");
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error || "failed");
+    fillPurchaseOrders(body.purchaseOrders || []);
+  } catch {
+    fillPurchaseOrders([]);
+    poError.textContent = "Could not load PO list.";
+  }
+}
+
 async function clock(action) {
-  const { worker, po, ready } = sync();
-  if (!ready || busy) return;
+  const { pinReady, poReady } = sync();
+  if (!pinReady || busy) return;
+  if (action === "IN" && !poReady) return;
   busy = true;
   sync();
   try {
+    const payload = { pin, action };
+    if (action === "IN") payload.po = poSelect.value;
     const response = await fetch("/api/clock", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ worker: worker.value, po: po.value, action }),
+      body: JSON.stringify(payload),
     });
     let body = {};
     try {
@@ -129,7 +135,9 @@ async function clock(action) {
       showFailure(body.error || "Could not save. Try again.");
       return;
     }
-    showSuccess(body.entry);
+    showSuccess(body.entry, action);
+    pin = "";
+    syncPinDisplay();
   } catch {
     showFailure("Could not reach the server. Try again.");
   } finally {
@@ -138,11 +146,22 @@ async function clock(action) {
   }
 }
 
-workerInput.value = readStored(WORKER_KEY);
-poInput.value = readStored(PO_KEY);
-workerInput.addEventListener("input", sync);
-poInput.addEventListener("input", sync);
+keypad.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-key]");
+  if (!button || busy) return;
+  const key = button.dataset.key;
+  if (key === "clear") pin = "";
+  else if (key === "back") pin = pin.slice(0, -1);
+  else if (/^\d$/.test(key) && pin.length < 4) pin += key;
+  syncPinDisplay();
+  sync();
+});
+
+poSelect.addEventListener("change", sync);
 form.addEventListener("submit", (event) => event.preventDefault());
 inButton.addEventListener("click", () => clock("IN"));
 outButton.addEventListener("click", () => clock("OUT"));
+
+syncPinDisplay();
 sync();
+loadPurchaseOrders();

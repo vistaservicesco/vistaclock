@@ -63,7 +63,8 @@ label {
   font-weight: 700;
 }
 
-input {
+input,
+select {
   width: 100%;
   min-height: 3.5rem;
   padding: 0.85rem 1rem;
@@ -74,10 +75,56 @@ input {
   font: 700 1.125rem/1.2 "Montserrat", sans-serif;
 }
 
-input:focus {
+select {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, #F0C01A 50%),
+    linear-gradient(135deg, #F0C01A 50%, transparent 50%);
+  background-position: calc(100% - 1.4rem) calc(50% - 0.15rem), calc(100% - 1.05rem) calc(50% - 0.15rem);
+  background-size: 0.35rem 0.35rem, 0.35rem 0.35rem;
+  background-repeat: no-repeat;
+  padding-right: 2.5rem;
+}
+
+input:focus,
+select:focus {
   outline: none;
   border-color: #F0C01A;
   box-shadow: 0 0 0 3px rgba(240, 192, 26, 0.25);
+}
+
+.pin-display {
+  margin: 0;
+  min-height: 3.5rem;
+  display: grid;
+  place-items: center;
+  border: 2px solid rgba(240, 192, 26, 0.45);
+  border-radius: 0.75rem;
+  background: #121821;
+  color: #F0C01A;
+  font: 700 1.8rem/1 "Montserrat", sans-serif;
+  letter-spacing: 0.35em;
+}
+
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin-top: 0.85rem;
+}
+
+.keypad button {
+  min-height: 3.4rem;
+  border: 2px solid rgba(240, 192, 26, 0.45);
+  border-radius: 0.75rem;
+  background: #121821;
+  color: #fff;
+  font: 700 1.25rem/1 "Montserrat", sans-serif;
+}
+
+.keypad button.key-action {
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+  color: #F0C01A;
 }
 
 .error {
@@ -183,3 +230,106 @@ button:disabled {
 
 .result[data-state="error"] .meta,
 .result[data-state="error"] .iso { display: none; }
+
+.admin { max-width: 40rem; }
+
+.admin h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.15rem;
+  letter-spacing: -0.02em;
+}
+
+.admin-block {
+  margin-top: 1.75rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid rgba(240, 192, 26, 0.28);
+}
+
+.inline-form {
+  display: grid;
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
+}
+
+@media (min-width: 640px) {
+  .inline-form {
+    grid-template-columns: 1fr 1fr auto;
+    align-items: center;
+  }
+
+  #po-import-form {
+    grid-template-columns: 1fr;
+  }
+}
+
+.inline-form button,
+#login-button {
+  min-height: 3.5rem;
+  border: 3px solid #F0C01A;
+  border-radius: 0.9rem;
+  background: #F0C01A;
+  color: #1B2330;
+  font: 700 1rem/1 "Montserrat", sans-serif;
+  letter-spacing: 0.04em;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.list li {
+  padding: 0.85rem 1rem;
+  border: 2px solid rgba(240, 192, 26, 0.35);
+  border-radius: 0.75rem;
+  background: #121821;
+}
+
+.list li.row {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.list strong {
+  display: block;
+  font-size: 1.05rem;
+}
+
+.list span {
+  display: block;
+  margin-top: 0.2rem;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 0.85rem;
+}
+
+.list .empty {
+  color: rgba(255, 255, 255, 0.72);
+  border-style: dashed;
+}
+
+.list button {
+  min-height: 2.75rem;
+  width: auto;
+  padding: 0 0.9rem;
+  border: 2px solid #F0C01A;
+  border-radius: 0.7rem;
+  background: transparent;
+  color: #F0C01A;
+  font: 700 0.85rem/1 "Montserrat", sans-serif;
+  letter-spacing: 0.04em;
+}
+
+.status {
+  min-height: 1.25rem;
+  margin: 1rem 0 0;
+  color: #F0C01A;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.status[data-state="error"] { color: #ffb4a8; }
