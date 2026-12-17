@@ -2,10 +2,6 @@
   "database": "postgres",
   "secrets": [
     {
-      "name": "ADMIN_PASSWORD",
-      "description": "Sign-in token workers enter before clock in / clock out. You pick any value and enter it when asked. The app reads ADMIN_PASSWORD from the environment and checks it on POST /api/clock."
-    },
-    {
       "name": "EXPORT_TOKEN",
       "description": "Bearer token for GET /api/entries. You create the value and enter it when asked. The app reads the name EXPORT_TOKEN from the environment."
     }

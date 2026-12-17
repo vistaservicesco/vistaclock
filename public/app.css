@@ -55,7 +55,7 @@ main {
 }
 
 .brand-mark {
-  width: 3.25rem;
+  width: 2.65rem;
   height: auto;
   flex: 0 0 auto;
   display: block;
@@ -81,58 +81,6 @@ h1 {
 
 form { margin-top: 1.75rem; }
 
-#unlock-panel,
-#clock-panel { margin-top: 1.75rem; }
-
-.mode {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.5rem;
-  margin-bottom: 1rem;
-}
-
-.mode-btn {
-  min-height: 2.75rem;
-  border-radius: 0.75rem;
-  border: 2px solid rgba(47, 128, 237, 0.45);
-  background: var(--vs-panel);
-  color: var(--vs-white);
-  font: 700 1rem/1 "Montserrat", sans-serif;
-  letter-spacing: 0.04em;
-}
-
-.mode-btn[aria-pressed="true"] {
-  border-color: var(--vs-sky);
-  background: var(--vs-sky);
-  color: var(--vs-white);
-}
-
-.hint {
-  min-height: 1.25rem;
-  margin: 0.75rem 0 0;
-  color: var(--vs-danger);
-  font-size: 0.9rem;
-  font-weight: 700;
-}
-
-.admin-row {
-  margin: 1rem 0 0;
-  text-align: center;
-}
-
-.linkish {
-  width: auto;
-  min-height: 0;
-  padding: 0.35rem 0.5rem;
-  border: 0;
-  background: transparent;
-  color: var(--vs-mist);
-  font: 700 0.85rem/1.2 "Montserrat", sans-serif;
-  letter-spacing: 0.04em;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
 .field { margin-bottom: 1rem; }
 
 label {
@@ -152,6 +100,12 @@ input {
   background: var(--vs-panel);
   color: var(--vs-white);
   font: 700 1.125rem/1.2 "Montserrat", sans-serif;
+}
+
+#worker {
+  letter-spacing: 0.35em;
+  font-size: 1.5rem;
+  text-align: center;
 }
 
 input::placeholder { color: rgba(218, 218, 218, 0.55); }
@@ -188,7 +142,6 @@ button:not(:disabled) { cursor: pointer; }
 
 button:not(:disabled):active { transform: scale(0.99); }
 
-#unlock-btn,
 #clock-in {
   background: var(--vs-sky);
   color: var(--vs-white);

@@ -35,8 +35,6 @@ if (store.kind === "file") {
 const app = createApp({
   store,
   exportToken: process.env.EXPORT_TOKEN || "",
-  // Admin unlock token. After unlock, workers clock with name or 4-digit PIN only.
-  clockToken: process.env.ADMIN_PASSWORD || "",
 });
 
 const isMain =
