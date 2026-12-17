@@ -1,6 +1,6 @@
 # Vista Services Co. clock
 
-Review build for clock in / clock out. One page. A worker enters a 4-digit PIN and a PO number or job name, then taps CLOCK IN or CLOCK OUT.
+Review build for clock in / clock out. One page. A worker enters one of the registered 4-digit PINs and a PO number or job name, then taps CLOCK IN or CLOCK OUT.
 
 ## Run
 
@@ -14,7 +14,7 @@ npm start
 
 ## Grok Build app
 
-`cursor-app.json` asks Grok Build for managed Postgres and for a secret named `EXPORT_TOKEN`. The app does not contain a value for that secret. On the hosted app, Grok Build sets `DATABASE_URL`. You set `EXPORT_TOKEN` when the app asks for it.
+`cursor-app.json` asks Grok Build for managed Postgres and for secrets named `WORKER_PINS` and `EXPORT_TOKEN`. The app does not contain values for those secrets. On the hosted app, Grok Build sets `DATABASE_URL`. You set `WORKER_PINS` (comma-separated 4-digit PINs) and `EXPORT_TOKEN` when the app asks for them.
 
 A hosted process (`NODE_ENV=production` or `CURSOR_APP_ID`) refuses to start without `DATABASE_URL`. It does not fall back to a file.
 
@@ -59,9 +59,9 @@ If more than 5000 rows match, the body is `{ "entries": [ ...5000 ], "truncated"
 
 ## Guards
 
-- PIN: required, exactly 4 digits.
+- PIN: required, exactly 4 digits, and must match `WORKER_PINS`.
 - PO number / job name: required, trimmed, at most 60 characters.
-- Clock posts: 30 per IP per minute (429 after that).
+- Clock posts: 30 per IP per minute (429 after that). Unknown PIN attempts: 10 per IP per minute.
 - Request body: 2 KB.
 
 ## Page

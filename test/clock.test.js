@@ -15,10 +15,13 @@ async function start(options = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), "vista-clock-"));
   const store = await openStore({ DATA_FILE: path.join(dir, "entries.jsonl") });
   const exportToken = randomBytes(32).toString("hex");
+  const workerPins = options.workerPins === undefined ? ["4321", "1111", "2222", "3333"] : options.workerPins;
   const app = createApp({
     store,
     exportToken,
+    workerPins,
     clockLimit: options.clockLimit || { windowMs: 60_000, max: 30 },
+    clockAuthFailLimit: options.clockAuthFailLimit,
     exportLimit: options.exportLimit,
     exportAuthFailLimit: options.exportAuthFailLimit,
     now: options.now,
@@ -28,6 +31,7 @@ async function start(options = {}) {
   return {
     base: `http://127.0.0.1:${port}`,
     exportToken,
+    workerPins,
     dir,
     async stop() {
       await new Promise((resolve) => app.close(resolve));
@@ -95,6 +99,10 @@ test("clock in and clock out with PIN, reject a missing PO, and export with the 
     const shortPin = await clock(ctx.base, { worker: "123", po: "TEST-001", action: "IN" });
     assert.equal(shortPin.status, 400);
     assert.equal((await shortPin.json()).error, "PIN must be exactly 4 digits");
+
+    const unknownPin = await clock(ctx.base, { worker: "9999", po: "TEST-001", action: "IN" });
+    assert.equal(unknownPin.status, 401);
+    assert.deepEqual(await unknownPin.json(), { error: "unauthorized" });
 
     const clockIn = await clock(ctx.base, { worker: "  4321  ", po: "  TEST-001  ", action: "IN" });
     assert.equal(clockIn.status, 201);
@@ -171,6 +179,34 @@ test("a 4-digit PIN is stored as a pin and any other digit length is rejected", 
     const good = await clock(ctx.base, { worker: "4321", po: "LOT 4", action: "OUT" });
     assert.equal(good.status, 201);
     assert.deepEqual((await good.json()).entry.worker, { value: "4321", kind: "pin" });
+  } finally {
+    await ctx.stop();
+  }
+});
+
+test("clock stays closed when WORKER_PINS is unset", async () => {
+  const ctx = await start({ workerPins: [] });
+  try {
+    const response = await clock(ctx.base, { worker: "4321", po: "TEST-001", action: "IN" });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: "worker PINs are not configured" });
+  } finally {
+    await ctx.stop();
+  }
+});
+
+test("failed PIN attempts are rate limited", async () => {
+  const ctx = await start({
+    clockLimit: { windowMs: 60_000, max: 100 },
+    clockAuthFailLimit: { windowMs: 60_000, max: 2 },
+  });
+  try {
+    const first = await clock(ctx.base, { worker: "9999", po: "TEST-001", action: "IN" });
+    const second = await clock(ctx.base, { worker: "8888", po: "TEST-001", action: "IN" });
+    const third = await clock(ctx.base, { worker: "7777", po: "TEST-001", action: "IN" });
+    assert.equal(first.status, 401);
+    assert.equal(second.status, 401);
+    assert.equal(third.status, 429);
   } finally {
     await ctx.stop();
   }
@@ -324,6 +360,7 @@ test("hosted start without DATABASE_URL still serves the clock page", async () =
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ worker: "4321", po: "TEST-001", action: "IN" }),
       });
+      // No WORKER_PINS in this process env → 503 before storage is touched.
       assert.equal(clockPost.status, 503);
     } finally {
       await new Promise((resolve) => app.close(resolve));

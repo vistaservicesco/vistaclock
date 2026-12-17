@@ -73,6 +73,34 @@ function authorized(header, token) {
   return { configured: true, ok: timingSafeEqual(presented, expected) };
 }
 
+/** Parse WORKER_PINS: comma/space/newline-separated 4-digit PINs. */
+export function parseWorkerPins(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  const pins = [];
+  const seen = new Set();
+  for (const part of raw.split(/[\s,;]+/)) {
+    const pin = part.trim();
+    if (!pin) continue;
+    if (!/^\d{4}$/.test(pin)) continue;
+    if (seen.has(pin)) continue;
+    seen.add(pin);
+    pins.push(pin);
+  }
+  return pins;
+}
+
+function pinAllowed(pin, allowedPins) {
+  if (!allowedPins.length) return false;
+  const presented = Buffer.from(pin);
+  let ok = false;
+  for (const allowed of allowedPins) {
+    const expected = Buffer.from(allowed);
+    if (presented.length === expected.length && timingSafeEqual(presented, expected)) ok = true;
+    else timingSafeEqual(expected, expected);
+  }
+  return ok;
+}
+
 function send(res, status, body, type = "application/json; charset=utf-8", extra = {}) {
   const payload = Buffer.isBuffer(body) || typeof body === "string" ? body : JSON.stringify(body);
   const headers = {
@@ -108,12 +136,18 @@ function readBody(req) {
 export function createApp({
   store,
   exportToken = "",
+  workerPins = [],
   clockLimit,
+  clockAuthFailLimit,
   exportLimit,
   exportAuthFailLimit,
   now = () => new Date(),
 }) {
+  const allowedPins = Array.isArray(workerPins)
+    ? workerPins.filter((pin) => typeof pin === "string" && /^\d{4}$/.test(pin))
+    : parseWorkerPins(String(workerPins || ""));
   const allowClock = createLimiter(clockLimit || { windowMs: 60_000, max: 30 });
+  const allowClockAuthFail = createLimiter(clockAuthFailLimit || { windowMs: 60_000, max: 10 });
   const allowExport = createLimiter(exportLimit || { windowMs: 60_000, max: 60 });
   const allowExportAuthFail = createLimiter(exportAuthFailLimit || { windowMs: 60_000, max: 10 });
 
@@ -142,12 +176,6 @@ export function createApp({
           });
           return;
         }
-        if (!allowClock(ip)) {
-          send(res, 429, { error: "too many requests" }, "application/json; charset=utf-8", {
-            headers: { "retry-after": "60" },
-          });
-          return;
-        }
         const raw = await readBody(req);
         let payload;
         try {
@@ -163,6 +191,26 @@ export function createApp({
         const worker = parseWorker(payload.worker);
         if (!worker.ok) {
           send(res, 400, { error: worker.error });
+          return;
+        }
+        if (!allowedPins.length) {
+          send(res, 503, { error: "worker PINs are not configured" });
+          return;
+        }
+        if (!pinAllowed(worker.value, allowedPins)) {
+          if (!allowClockAuthFail(ip)) {
+            send(res, 429, { error: "too many requests" }, "application/json; charset=utf-8", {
+              headers: { "retry-after": "60" },
+            });
+            return;
+          }
+          send(res, 401, { error: "unauthorized" });
+          return;
+        }
+        if (!allowClock(ip)) {
+          send(res, 429, { error: "too many requests" }, "application/json; charset=utf-8", {
+            headers: { "retry-after": "60" },
+          });
           return;
         }
         const po = parsePo(payload.po);
