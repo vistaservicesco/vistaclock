@@ -69,7 +69,9 @@ test("clock in and clock out, reject a missing PO, and export with the token", a
     assert.equal(page.status, 200);
     assert.match(html, /noindex, nofollow/);
     assert.match(html, /Vista Services Co\./);
-    assert.match(html, /Sign-in token/);
+    assert.match(html, /Admin unlock/);
+    assert.match(html, /4-digit PIN/);
+    assert.match(html, /inputmode="numeric"/);
     assert.match(html, /PO number \/ Job name/);
     assert.match(html, /id="clock-in"[^>]*disabled/);
     assert.match(html, /id="clock-out"[^>]*disabled/);
@@ -282,7 +284,78 @@ test("clock stays closed when ADMIN_PASSWORD is unset", async () => {
   try {
     const response = await clock(ctx.base, { worker: "TEST", po: "TEST-001", action: "IN" });
     assert.equal(response.status, 503);
-    assert.deepEqual(await response.json(), { error: "clock sign-in is not configured" });
+    assert.deepEqual(await response.json(), { error: "admin unlock is not configured" });
+  } finally {
+    await ctx.stop();
+  }
+});
+
+test("admin unlock cookie lets workers clock without the admin token on each post", async () => {
+  const ctx = await start();
+  try {
+    const locked = await fetch(`${ctx.base}/api/session`);
+    assert.equal(locked.status, 200);
+    assert.deepEqual(await locked.json(), { unlocked: false });
+
+    const badUnlock = await fetch(`${ctx.base}/api/unlock`, {
+      method: "POST",
+      headers: {
+        authorization: "Bearer wrong",
+        "sec-fetch-site": "same-origin",
+        "content-type": "application/json",
+      },
+      body: "{}",
+    });
+    assert.equal(badUnlock.status, 401);
+
+    const unlock = await fetch(`${ctx.base}/api/unlock`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${ctx.clockToken}`,
+        "sec-fetch-site": "same-origin",
+        "content-type": "application/json",
+      },
+      body: "{}",
+    });
+    assert.equal(unlock.status, 200);
+    const setCookie = unlock.headers.getSetCookie?.() || [];
+    const cookieHeader = setCookie.map((part) => part.split(";")[0]).join("; ");
+    assert.match(cookieHeader, /vista_clock_session=/);
+
+    const session = await fetch(`${ctx.base}/api/session`, {
+      headers: { cookie: cookieHeader },
+    });
+    assert.deepEqual(await session.json(), { unlocked: true });
+
+    const posted = await clock(
+      ctx.base,
+      { worker: "4321", po: "LOT 1", action: "IN" },
+      { cookie: cookieHeader, "sec-fetch-site": "same-origin" },
+    );
+    assert.equal(posted.status, 201);
+    assert.deepEqual((await posted.json()).entry.worker, { value: "4321", kind: "pin" });
+
+    const crossSite = await clock(
+      ctx.base,
+      { worker: "4321", po: "LOT 1", action: "OUT" },
+      { cookie: cookieHeader, "sec-fetch-site": "cross-site" },
+    );
+    assert.equal(crossSite.status, 403);
+
+    const lock = await fetch(`${ctx.base}/api/lock`, {
+      method: "POST",
+      headers: { "sec-fetch-site": "same-origin", "content-type": "application/json", cookie: cookieHeader },
+      body: "{}",
+    });
+    assert.equal(lock.status, 200);
+    const cleared = (lock.headers.getSetCookie?.() || []).map((part) => part.split(";")[0]).join("; ");
+    assert.match(cleared, /vista_clock_session=$|vista_clock_session=;/);
+    const afterLock = await clock(
+      ctx.base,
+      { worker: "4321", po: "LOT 1", action: "OUT" },
+      { cookie: cleared, "sec-fetch-site": "same-origin" },
+    );
+    assert.equal(afterLock.status, 401);
   } finally {
     await ctx.stop();
   }

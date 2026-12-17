@@ -1,6 +1,6 @@
 # Vista Services Co. clock
 
-Review build for clock in / clock out. One page. A worker signs in with the shared token, enters a name or a 4-digit PIN and a PO number or job name, then taps CLOCK IN or CLOCK OUT.
+Review build for clock in / clock out. One page. An admin unlocks the device with `ADMIN_PASSWORD`, then workers enter a name or a 4-digit PIN and a PO number or job name and tap CLOCK IN or CLOCK OUT.
 
 ## Run
 
@@ -14,7 +14,7 @@ npm start
 
 ## Grok Build app
 
-`cursor-app.json` asks Grok Build for managed Postgres and for secrets named `ADMIN_PASSWORD` and `EXPORT_TOKEN`. The app does not contain values for those secrets. On the hosted app, Grok Build sets `DATABASE_URL`. You set `ADMIN_PASSWORD` (the worker sign-in token) and `EXPORT_TOKEN` when the app asks for them.
+`cursor-app.json` asks Grok Build for managed Postgres and for secrets named `ADMIN_PASSWORD` and `EXPORT_TOKEN`. The app does not contain values for those secrets. On the hosted app, Grok Build sets `DATABASE_URL`. You set `ADMIN_PASSWORD` (admin device unlock only) and `EXPORT_TOKEN` when the app asks for them.
 
 A hosted process (`NODE_ENV=production` or `CURSOR_APP_ID`) refuses to start without `DATABASE_URL`. It does not fall back to a file.
 
