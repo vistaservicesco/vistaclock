@@ -4,6 +4,10 @@
     {
       "name": "EXPORT_TOKEN",
       "description": "Bearer token for GET /api/entries. You create the value and enter it when asked. The app reads the name EXPORT_TOKEN from the environment."
+    },
+    {
+      "name": "ADMIN_PASSWORD",
+      "description": "Password for the /admin page: add workers, reset PINs, maintain PO numbers, and see who is clocked in. Pick any password you want."
     }
   ]
 }

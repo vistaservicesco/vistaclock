@@ -9,11 +9,13 @@ try {
   process.exit(1);
 }
 if (store.kind !== "postgres") {
-  console.warn("DATABASE_URL is not set. Local entries are in a file. The hosted app uses Postgres only.");
+  console.warn("DATABASE_URL is not set. Local data is in a file. The hosted app uses Postgres only.");
 }
 const app = createApp({
   store,
   exportToken: process.env.EXPORT_TOKEN || "",
+  adminPassword: process.env.ADMIN_PASSWORD || "",
+  jobCostingLogsDir: process.env.JOB_COSTING_LOGS_DIR || "",
 });
 const port = Number(process.env.PORT || 8080);
 const host = process.env.HOST || "0.0.0.0";
