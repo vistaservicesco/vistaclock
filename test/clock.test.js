@@ -216,7 +216,7 @@ test("rate limit blocks extra clock posts from one IP", async () => {
   }
 });
 
-test("forged X-Forwarded-For does not bypass the clock rate limit", async () => {
+test("locally forged X-Forwarded-For does not bypass the clock rate limit", async () => {
   const ctx = await start({ clockLimit: { windowMs: 60_000, max: 1 } });
   try {
     const first = await clock(
@@ -233,6 +233,39 @@ test("forged X-Forwarded-For does not bypass the clock rate limit", async () => 
     assert.equal(second.status, 429);
   } finally {
     await ctx.stop();
+  }
+});
+
+test("hosted rate limits key off the platform-forwarded client address", async () => {
+  const previous = {
+    NODE_ENV: process.env.NODE_ENV,
+    CURSOR_APP_ID: process.env.CURSOR_APP_ID,
+  };
+  process.env.NODE_ENV = "production";
+  process.env.CURSOR_APP_ID = "app_test";
+  try {
+    const ctx = await start({ clockLimit: { windowMs: 60_000, max: 1 } });
+    try {
+      const first = await clock(
+        ctx.base,
+        { worker: "4321", po: "TEST-001", action: "IN" },
+        { "x-forwarded-for": "203.0.113.10" },
+      );
+      const second = await clock(
+        ctx.base,
+        { worker: "4321", po: "TEST-001", action: "OUT" },
+        { "x-forwarded-for": "203.0.113.11" },
+      );
+      assert.equal(first.status, 201);
+      assert.equal(second.status, 201);
+    } finally {
+      await ctx.stop();
+    }
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   }
 });
 

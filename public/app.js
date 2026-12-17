@@ -1,4 +1,3 @@
-const WORKER_KEY = "vista-clock-worker";
 const PO_KEY = "vista-clock-po";
 const PO_MAX = 60;
 
@@ -56,6 +55,16 @@ function writeStored(key, value) {
   }
 }
 
+function clearStoredPin() {
+  try {
+    localStorage.removeItem("vista-clock-worker");
+    localStorage.removeItem("vista-clock-token");
+    localStorage.removeItem("vista-clock-mode");
+  } catch {
+    /* private mode */
+  }
+}
+
 function sync() {
   const worker = parseWorker(workerInput.value);
   const po = parsePo(poInput.value);
@@ -64,8 +73,6 @@ function sync() {
   const ready = worker.ok && po.ok && !busy;
   inButton.disabled = !ready;
   outButton.disabled = !ready;
-  if (worker.ok) writeStored(WORKER_KEY, worker.value);
-  else if (!workerInput.value.trim()) writeStored(WORKER_KEY, "");
   if (po.ok) writeStored(PO_KEY, po.value);
   else if (!poInput.value.trim()) writeStored(PO_KEY, "");
   return { worker, po, ready: worker.ok && po.ok };
@@ -125,6 +132,8 @@ async function clock(action) {
       return;
     }
     showSuccess(body.entry);
+    workerInput.value = "";
+    sync();
   } catch {
     showFailure("Could not reach the server. Try again.");
   } finally {
@@ -133,7 +142,8 @@ async function clock(action) {
   }
 }
 
-workerInput.value = readStored(WORKER_KEY).replace(/\D/g, "").slice(0, 4);
+clearStoredPin();
+workerInput.value = "";
 poInput.value = readStored(PO_KEY);
 workerInput.addEventListener("input", () => {
   workerInput.value = workerInput.value.replace(/\D/g, "").slice(0, 4);

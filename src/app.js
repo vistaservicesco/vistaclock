@@ -20,8 +20,18 @@ const BODY_LIMIT = 2048;
 const EXPORT_CAP = 5000;
 
 function clientIp(req) {
-  // Use the TCP peer only. X-Forwarded-For is visitor-controlled and must not
-  // key rate limits, or a client can rotate values and bypass them.
+  // On the hosted app the TCP peer is the platform edge, shared by everyone.
+  // Prefer platform-forwarded client IPs there. Locally keep the TCP peer so
+  // visitors cannot rotate X-Forwarded-For to bypass limits in development.
+  const hosted = process.env.NODE_ENV === "production" || Boolean(process.env.CURSOR_APP_ID);
+  if (hosted) {
+    const realIp = req.headers["x-real-ip"];
+    if (typeof realIp === "string" && realIp.trim()) return realIp.trim();
+    const forwarded = req.headers["x-forwarded-for"];
+    if (typeof forwarded === "string" && forwarded.trim()) {
+      return forwarded.split(",")[0].trim() || "unknown";
+    }
+  }
   return req.socket.remoteAddress || "unknown";
 }
 

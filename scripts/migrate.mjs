@@ -7,7 +7,8 @@ function clientConfig(connectionString) {
   const local = /localhost|127\.0\.0\.1/.test(connectionString);
   return {
     connectionString,
-    ssl: local ? undefined : { rejectUnauthorized: false },
+    // Verify the database certificate on hosted Postgres. Local URLs stay plain.
+    ssl: local ? undefined : { rejectUnauthorized: true },
   };
 }
 
