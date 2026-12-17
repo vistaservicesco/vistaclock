@@ -34,7 +34,8 @@ async function openPostgres(connectionString) {
   const pool = new pg.Pool({
     connectionString,
     max: 5,
-    ssl: local ? undefined : { rejectUnauthorized: false },
+    // Verify the database certificate on hosted Postgres. Local URLs stay plain.
+    ssl: local ? undefined : { rejectUnauthorized: true },
   });
   return {
     kind: "postgres",

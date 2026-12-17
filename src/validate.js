@@ -1,4 +1,3 @@
-const NAME_MAX = 80;
 const PO_MAX = 60;
 
 function hasControl(value) {
@@ -7,25 +6,19 @@ function hasControl(value) {
 
 export function parseWorker(input) {
   if (typeof input !== "string") {
-    return { ok: false, error: "Name or 4-digit PIN is required" };
+    return { ok: false, error: "4-digit PIN is required" };
   }
   const value = input.trim();
   if (!value) {
-    return { ok: false, error: "Name or 4-digit PIN is required" };
+    return { ok: false, error: "4-digit PIN is required" };
   }
   if (hasControl(value)) {
-    return { ok: false, error: "Name or PIN contains invalid characters" };
+    return { ok: false, error: "PIN contains invalid characters" };
   }
-  if (/^\d+$/.test(value)) {
-    if (!/^\d{4}$/.test(value)) {
-      return { ok: false, error: "PIN must be exactly 4 digits" };
-    }
-    return { ok: true, value, kind: "pin" };
+  if (!/^\d{4}$/.test(value)) {
+    return { ok: false, error: "PIN must be exactly 4 digits" };
   }
-  if (value.length > NAME_MAX) {
-    return { ok: false, error: "Name must be 80 characters or fewer" };
-  }
-  return { ok: true, value, kind: "name" };
+  return { ok: true, value, kind: "pin" };
 }
 
 export function parsePo(input) {
