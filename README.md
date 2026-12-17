@@ -10,7 +10,7 @@ npm test
 npm start
 ```
 
-`npm start` listens on `0.0.0.0:8080` unless `PORT` or `HOST` is set. `npm run build` applies `migrations/` when `DATABASE_URL` is set, and skips when it is not.
+`npm start` listens on `0.0.0.0:8080` unless `PORT` or `HOST` is set. `npm run build` packs static assets into `src/static-assets.js`, then applies `migrations/` when `DATABASE_URL` is set (and skips migrate when it is not).
 
 ## Grok Build app
 

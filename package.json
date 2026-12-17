@@ -7,7 +7,8 @@
   },
   "scripts": {
     "start": "node src/server.js",
-    "build": "node scripts/migrate.mjs",
+    "pack": "node scripts/pack-static.mjs",
+    "build": "node scripts/pack-static.mjs && node scripts/migrate.mjs",
     "test": "node --test"
   },
   "dependencies": {

@@ -316,6 +316,45 @@ test("a hosted app does not fall back to a file when DATABASE_URL is missing", a
   await assert.rejects(() => openStore({ CURSOR_APP_ID: "app_test" }), /DATABASE_URL is required/);
 });
 
+test("hosted start without DATABASE_URL still serves the clock page", async () => {
+  const previous = {
+    NODE_ENV: process.env.NODE_ENV,
+    CURSOR_APP_ID: process.env.CURSOR_APP_ID,
+    DATABASE_URL: process.env.DATABASE_URL,
+    PORT: process.env.PORT,
+  };
+  process.env.NODE_ENV = "production";
+  process.env.CURSOR_APP_ID = "app_test";
+  delete process.env.DATABASE_URL;
+  process.env.PORT = "0";
+  try {
+    const mod = await import(`../src/server.js?hosted=${Date.now()}`);
+    const app = mod.default;
+    await new Promise((resolve) => app.listen(0, "127.0.0.1", resolve));
+    try {
+      const { port } = app.address();
+      const page = await fetch(`http://127.0.0.1:${port}/`);
+      assert.equal(page.status, 200);
+      assert.match(await page.text(), /Vista Services Co\./);
+      const css = await fetch(`http://127.0.0.1:${port}/app.css`);
+      assert.equal(css.status, 200);
+      const clock = await fetch(`http://127.0.0.1:${port}/api/clock`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer x" },
+        body: JSON.stringify({ worker: "TEST", po: "TEST-001", action: "IN" }),
+      });
+      assert.equal(clock.status, 503);
+    } finally {
+      await new Promise((resolve) => app.close(resolve));
+    }
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
 test("migrate does nothing until DATABASE_URL is provided", async () => {
   assert.deepEqual(await migrate({}), { applied: [], skipped: true });
 });
