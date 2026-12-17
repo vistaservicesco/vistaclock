@@ -5,14 +5,17 @@ export function renderPage() {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#1B2330">
+  <meta name="theme-color" content="#1F2933">
   <title>Vista Services Co.</title>
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
   <main>
     <header>
-      <p class="brand">Vista Services Co.</p>
+      <div class="brand-lockup">
+        <img class="brand-mark" src="/vista-v.png" width="232" height="96" alt="Vista Services">
+        <p class="brand">Vista Services Co.</p>
+      </div>
       <h1>Clock in / clock out</h1>
     </header>
 

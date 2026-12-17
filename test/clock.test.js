@@ -72,10 +72,15 @@ test("clock in and clock out, reject a missing PO, and export with the token", a
     assert.match(html, /Admin unlock/);
     assert.match(html, /4-digit PIN/);
     assert.match(html, /inputmode="numeric"/);
+    assert.match(html, /vista-v\.png/);
     assert.match(html, /PO number \/ Job name/);
     assert.match(html, /id="clock-in"[^>]*disabled/);
     assert.match(html, /id="clock-out"[^>]*disabled/);
     assert.doesNotMatch(html, /TEST SITE|QR|job=/i);
+
+    const mark = await fetch(ctx.base + "/vista-v.png");
+    assert.equal(mark.status, 200);
+    assert.match(mark.headers.get("content-type") || "", /image\/png/);
 
     const robots = await fetch(ctx.base + "/robots.txt");
     assert.equal(await robots.text(), "User-agent: *\nDisallow: /\n");
