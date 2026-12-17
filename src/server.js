@@ -1,6 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createApp } from "./app.js";
+import { createApp, parseWorkerPins } from "./app.js";
 import { openStore } from "./store.js";
 
 function unavailableStore(message) {
@@ -35,6 +35,7 @@ if (store.kind === "file") {
 const app = createApp({
   store,
   exportToken: process.env.EXPORT_TOKEN || "",
+  workerPins: parseWorkerPins(process.env.WORKER_PINS || ""),
 });
 
 const isMain =

@@ -2,6 +2,10 @@
   "database": "postgres",
   "secrets": [
     {
+      "name": "WORKER_PINS",
+      "description": "Comma-separated 4-digit PINs for your workers (for example 1234,5678,9012,3456). Only these PINs can clock in or out. You create the values and enter them when asked. The app reads WORKER_PINS from the environment."
+    },
+    {
       "name": "EXPORT_TOKEN",
       "description": "Bearer token for GET /api/entries. You create the value and enter it when asked. The app reads the name EXPORT_TOKEN from the environment."
     }
