@@ -19,6 +19,8 @@ async function start(options = {}) {
     store,
     exportToken,
     clockLimit: options.clockLimit || { windowMs: 60_000, max: 30 },
+    exportLimit: options.exportLimit,
+    exportAuthFailLimit: options.exportAuthFailLimit,
     now: options.now,
   });
   await new Promise((resolve) => app.listen(0, "127.0.0.1", resolve));
@@ -196,6 +198,45 @@ test("rate limit blocks extra clock posts from one IP", async () => {
     const third = await clock(ctx.base, { worker: "TEST", po: "TEST-001", action: "IN" });
     assert.equal(first.status, 201);
     assert.equal(second.status, 201);
+    assert.equal(third.status, 429);
+  } finally {
+    await ctx.stop();
+  }
+});
+
+test("forged X-Forwarded-For does not bypass the clock rate limit", async () => {
+  const ctx = await start({ clockLimit: { windowMs: 60_000, max: 1 } });
+  try {
+    const first = await clock(ctx.base, { worker: "TEST", po: "TEST-001", action: "IN" }, {
+      "x-forwarded-for": "203.0.113.10",
+    });
+    const second = await clock(ctx.base, { worker: "TEST", po: "TEST-001", action: "OUT" }, {
+      "x-forwarded-for": "203.0.113.11",
+    });
+    assert.equal(first.status, 201);
+    assert.equal(second.status, 429);
+  } finally {
+    await ctx.stop();
+  }
+});
+
+test("failed export auth attempts are rate limited", async () => {
+  const ctx = await start({
+    exportLimit: { windowMs: 60_000, max: 100 },
+    exportAuthFailLimit: { windowMs: 60_000, max: 2 },
+  });
+  try {
+    const first = await fetch(`${ctx.base}/api/entries`, {
+      headers: { authorization: "Bearer wrong-one" },
+    });
+    const second = await fetch(`${ctx.base}/api/entries`, {
+      headers: { authorization: "Bearer wrong-two" },
+    });
+    const third = await fetch(`${ctx.base}/api/entries`, {
+      headers: { authorization: "Bearer wrong-three" },
+    });
+    assert.equal(first.status, 401);
+    assert.equal(second.status, 401);
     assert.equal(third.status, 429);
   } finally {
     await ctx.stop();

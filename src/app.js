@@ -27,10 +27,8 @@ const BODY_LIMIT = 2048;
 const EXPORT_CAP = 5000;
 
 function clientIp(req) {
-  const forwarded = req.headers["x-forwarded-for"];
-  if (typeof forwarded === "string" && forwarded.trim()) {
-    return forwarded.split(",")[0].trim().slice(0, 80);
-  }
+  // Use the TCP peer only. X-Forwarded-For is visitor-controlled and must not
+  // key rate limits, or a client can rotate values and bypass them.
   return req.socket.remoteAddress || "unknown";
 }
 
@@ -104,14 +102,23 @@ function readBody(req) {
   });
 }
 
-export function createApp({ store, exportToken = "", clockLimit, exportLimit, now = () => new Date() }) {
+export function createApp({
+  store,
+  exportToken = "",
+  clockLimit,
+  exportLimit,
+  exportAuthFailLimit,
+  now = () => new Date(),
+}) {
   const allowClock = createLimiter(clockLimit || { windowMs: 60_000, max: 30 });
   const allowExport = createLimiter(exportLimit || { windowMs: 60_000, max: 60 });
+  const allowExportAuthFail = createLimiter(exportAuthFailLimit || { windowMs: 60_000, max: 10 });
 
   return createServer(async (req, res) => {
     try {
       const url = new URL(req.url || "/", "http://localhost");
       const method = req.method || "GET";
+      const ip = clientIp(req);
 
       if (method === "GET" && url.pathname === "/") {
         send(res, 200, pageHtml, "text/html; charset=utf-8");
@@ -132,7 +139,7 @@ export function createApp({ store, exportToken = "", clockLimit, exportLimit, no
           });
           return;
         }
-        if (!allowClock(clientIp(req))) {
+        if (!allowClock(ip)) {
           send(res, 429, { error: "too many requests" }, "application/json; charset=utf-8", {
             headers: { "retry-after": "60" },
           });
@@ -187,7 +194,7 @@ export function createApp({ store, exportToken = "", clockLimit, exportLimit, no
           });
           return;
         }
-        if (!allowExport(clientIp(req))) {
+        if (!allowExport(ip)) {
           send(res, 429, { error: "too many requests" }, "application/json; charset=utf-8", {
             headers: { "retry-after": "60" },
           });
@@ -199,6 +206,12 @@ export function createApp({ store, exportToken = "", clockLimit, exportLimit, no
           return;
         }
         if (!auth.ok) {
+          if (!allowExportAuthFail(ip)) {
+            send(res, 429, { error: "too many requests" }, "application/json; charset=utf-8", {
+              headers: { "retry-after": "60" },
+            });
+            return;
+          }
           send(res, 401, { error: "unauthorized" });
           return;
         }
