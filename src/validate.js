@@ -23,17 +23,20 @@ export function parseWorker(input) {
 
 export function parsePo(input) {
   if (typeof input !== "string") {
-    return { ok: false, error: "PO number / job name is required" };
+    return { ok: false, error: "PO number is required" };
   }
   const value = input.trim();
   if (!value) {
-    return { ok: false, error: "PO number / job name is required" };
+    return { ok: false, error: "PO number is required" };
   }
   if (hasControl(value)) {
-    return { ok: false, error: "PO number / job name contains invalid characters" };
+    return { ok: false, error: "PO number contains invalid characters" };
+  }
+  if (!/^\d+$/.test(value)) {
+    return { ok: false, error: "PO number must be digits only" };
   }
   if (value.length > PO_MAX) {
-    return { ok: false, error: "PO number / job name must be 60 characters or fewer" };
+    return { ok: false, error: "PO number must be 60 digits or fewer" };
   }
   return { ok: true, value };
 }

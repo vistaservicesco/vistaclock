@@ -14,7 +14,8 @@ const assets = [
   ["app.css", "text/css; charset=utf-8", "utf8"],
   ["app.js", "text/javascript; charset=utf-8", "utf8"],
   ["robots.txt", "text/plain; charset=utf-8", "utf8"],
-  ["vista-logo.png", "image/png", "base64"],
+  ["apple-touch-icon.png", "image/png", "base64"],
+  ["icon-192.png", "image/png", "base64"],
   ["fonts/montserrat-400.woff2", "font/woff2", "base64"],
   ["fonts/montserrat-700.woff2", "font/woff2", "base64"],
 ];
