@@ -17,8 +17,13 @@ export function renderPage() {
     </header>
     <form id="clock-form" autocomplete="off">
       <div class="field">
+        <label for="token">Sign-in token</label>
+        <input id="token" name="token" type="password" maxlength="200" autocapitalize="off" autocomplete="current-password" enterkeyhint="next" required>
+        <p id="token-error" class="error" role="alert"></p>
+      </div>
+      <div class="field">
         <label for="worker">Name or 4-digit PIN</label>
-        <input id="worker" name="worker" type="text" maxlength="80" autocapitalize="off" autocomplete="name" enterkeyhint="next" required>
+        <input id="worker" name="worker" type="text" maxlength="80" autocapitalize="off" autocomplete="username" enterkeyhint="next" required>
         <p id="worker-error" class="error" role="alert"></p>
       </div>
       <div class="field">

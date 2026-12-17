@@ -105,12 +105,15 @@ function readBody(req) {
 export function createApp({
   store,
   exportToken = "",
+  clockToken = "",
   clockLimit,
+  clockAuthFailLimit,
   exportLimit,
   exportAuthFailLimit,
   now = () => new Date(),
 }) {
   const allowClock = createLimiter(clockLimit || { windowMs: 60_000, max: 30 });
+  const allowClockAuthFail = createLimiter(clockAuthFailLimit || { windowMs: 60_000, max: 10 });
   const allowExport = createLimiter(exportLimit || { windowMs: 60_000, max: 60 });
   const allowExportAuthFail = createLimiter(exportAuthFailLimit || { windowMs: 60_000, max: 10 });
 
@@ -143,6 +146,21 @@ export function createApp({
           send(res, 429, { error: "too many requests" }, "application/json; charset=utf-8", {
             headers: { "retry-after": "60" },
           });
+          return;
+        }
+        const auth = authorized(req.headers.authorization, clockToken);
+        if (!auth.configured) {
+          send(res, 503, { error: "clock sign-in is not configured" });
+          return;
+        }
+        if (!auth.ok) {
+          if (!allowClockAuthFail(ip)) {
+            send(res, 429, { error: "too many requests" }, "application/json; charset=utf-8", {
+              headers: { "retry-after": "60" },
+            });
+            return;
+          }
+          send(res, 401, { error: "unauthorized" });
           return;
         }
         const raw = await readBody(req);

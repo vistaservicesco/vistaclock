@@ -15,10 +15,13 @@ async function start(options = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), "vista-clock-"));
   const store = await openStore({ DATA_FILE: path.join(dir, "entries.jsonl") });
   const exportToken = randomBytes(32).toString("hex");
+  const clockToken = options.clockToken === undefined ? randomBytes(32).toString("hex") : options.clockToken;
   const app = createApp({
     store,
     exportToken,
+    clockToken,
     clockLimit: options.clockLimit || { windowMs: 60_000, max: 30 },
+    clockAuthFailLimit: options.clockAuthFailLimit,
     exportLimit: options.exportLimit,
     exportAuthFailLimit: options.exportAuthFailLimit,
     now: options.now,
@@ -28,6 +31,7 @@ async function start(options = {}) {
   return {
     base: `http://127.0.0.1:${port}`,
     exportToken,
+    clockToken,
     dir,
     async stop() {
       await new Promise((resolve) => app.close(resolve));
@@ -43,6 +47,10 @@ async function clock(base, body, headers = {}) {
     headers: { "content-type": "application/json", "user-agent": "vista-test", ...headers },
     body: JSON.stringify(body),
   });
+}
+
+function withToken(ctx, headers = {}) {
+  return { authorization: `Bearer ${ctx.clockToken}`, ...headers };
 }
 
 test("formats UTC and America/Chicago with numeric offsets", () => {
@@ -61,6 +69,7 @@ test("clock in and clock out, reject a missing PO, and export with the token", a
     assert.equal(page.status, 200);
     assert.match(html, /noindex, nofollow/);
     assert.match(html, /Vista Services Co\./);
+    assert.match(html, /Sign-in token/);
     assert.match(html, /PO number \/ Job name/);
     assert.match(html, /id="clock-in"[^>]*disabled/);
     assert.match(html, /id="clock-out"[^>]*disabled/);
@@ -70,21 +79,36 @@ test("clock in and clock out, reject a missing PO, and export with the token", a
     assert.equal(await robots.text(), "User-agent: *\nDisallow: /\n");
     assert.match(robots.headers.get("x-robots-tag"), /noindex/);
 
-    const missing = await clock(ctx.base, { worker: "TEST", action: "IN" });
+    const noAuth = await clock(ctx.base, { worker: "TEST", po: "TEST-001", action: "IN" });
+    assert.equal(noAuth.status, 401);
+    assert.deepEqual(await noAuth.json(), { error: "unauthorized" });
+
+    const wrongAuth = await clock(
+      ctx.base,
+      { worker: "TEST", po: "TEST-001", action: "IN" },
+      { authorization: "Bearer wrong-token" },
+    );
+    assert.equal(wrongAuth.status, 401);
+
+    const missing = await clock(ctx.base, { worker: "TEST", action: "IN" }, withToken(ctx));
     assert.equal(missing.status, 400);
     assert.deepEqual(await missing.json(), { error: "PO number / job name is required" });
 
-    const blankPo = await clock(ctx.base, { worker: "TEST", po: "   ", action: "IN" });
+    const blankPo = await clock(ctx.base, { worker: "TEST", po: "   ", action: "IN" }, withToken(ctx));
     assert.equal(blankPo.status, 400);
 
-    const longPo = await clock(ctx.base, { worker: "TEST", po: "x".repeat(61), action: "IN" });
+    const longPo = await clock(ctx.base, { worker: "TEST", po: "x".repeat(61), action: "IN" }, withToken(ctx));
     assert.equal(longPo.status, 400);
 
-    const shortPin = await clock(ctx.base, { worker: "123", po: "TEST-001", action: "IN" });
+    const shortPin = await clock(ctx.base, { worker: "123", po: "TEST-001", action: "IN" }, withToken(ctx));
     assert.equal(shortPin.status, 400);
     assert.equal((await shortPin.json()).error, "PIN must be exactly 4 digits");
 
-    const clockIn = await clock(ctx.base, { worker: "  TEST  ", po: "  TEST-001  ", action: "IN" });
+    const clockIn = await clock(
+      ctx.base,
+      { worker: "  TEST  ", po: "  TEST-001  ", action: "IN" },
+      withToken(ctx),
+    );
     assert.equal(clockIn.status, 201);
     const inBody = await clockIn.json();
     assert.equal(inBody.entry.worker.value, "TEST");
@@ -95,7 +119,7 @@ test("clock in and clock out, reject a missing PO, and export with the token", a
     assert.match(inBody.entry.chicagoTime, ISO);
     assert.equal(inBody.entry.userAgent, "vista-test");
 
-    const clockOut = await clock(ctx.base, { worker: "TEST", po: "TEST-001", action: "OUT" });
+    const clockOut = await clock(ctx.base, { worker: "TEST", po: "TEST-001", action: "OUT" }, withToken(ctx));
     assert.equal(clockOut.status, 201);
     const outBody = await clockOut.json();
     assert.equal(outBody.entry.worker.kind, "name");
@@ -154,9 +178,9 @@ test("clock in and clock out, reject a missing PO, and export with the token", a
 test("a 4-digit PIN is stored as a pin and any other digit length is rejected", async () => {
   const ctx = await start();
   try {
-    const bad = await clock(ctx.base, { worker: "12345", po: "TEST-001", action: "IN" });
+    const bad = await clock(ctx.base, { worker: "12345", po: "TEST-001", action: "IN" }, withToken(ctx));
     assert.equal(bad.status, 400);
-    const good = await clock(ctx.base, { worker: "4321", po: "LOT 4", action: "OUT" });
+    const good = await clock(ctx.base, { worker: "4321", po: "LOT 4", action: "OUT" }, withToken(ctx));
     assert.equal(good.status, 201);
     assert.deepEqual((await good.json()).entry.worker, { value: "4321", kind: "pin" });
   } finally {
@@ -193,9 +217,9 @@ test("entries survive a new store on the same file", async () => {
 test("rate limit blocks extra clock posts from one IP", async () => {
   const ctx = await start({ clockLimit: { windowMs: 60_000, max: 2 } });
   try {
-    const first = await clock(ctx.base, { worker: "TEST", po: "TEST-001", action: "IN" });
-    const second = await clock(ctx.base, { worker: "TEST", po: "TEST-001", action: "OUT" });
-    const third = await clock(ctx.base, { worker: "TEST", po: "TEST-001", action: "IN" });
+    const first = await clock(ctx.base, { worker: "TEST", po: "TEST-001", action: "IN" }, withToken(ctx));
+    const second = await clock(ctx.base, { worker: "TEST", po: "TEST-001", action: "OUT" }, withToken(ctx));
+    const third = await clock(ctx.base, { worker: "TEST", po: "TEST-001", action: "IN" }, withToken(ctx));
     assert.equal(first.status, 201);
     assert.equal(second.status, 201);
     assert.equal(third.status, 429);
@@ -207,14 +231,58 @@ test("rate limit blocks extra clock posts from one IP", async () => {
 test("forged X-Forwarded-For does not bypass the clock rate limit", async () => {
   const ctx = await start({ clockLimit: { windowMs: 60_000, max: 1 } });
   try {
-    const first = await clock(ctx.base, { worker: "TEST", po: "TEST-001", action: "IN" }, {
-      "x-forwarded-for": "203.0.113.10",
-    });
-    const second = await clock(ctx.base, { worker: "TEST", po: "TEST-001", action: "OUT" }, {
-      "x-forwarded-for": "203.0.113.11",
-    });
+    const first = await clock(
+      ctx.base,
+      { worker: "TEST", po: "TEST-001", action: "IN" },
+      withToken(ctx, { "x-forwarded-for": "203.0.113.10" }),
+    );
+    const second = await clock(
+      ctx.base,
+      { worker: "TEST", po: "TEST-001", action: "OUT" },
+      withToken(ctx, { "x-forwarded-for": "203.0.113.11" }),
+    );
     assert.equal(first.status, 201);
     assert.equal(second.status, 429);
+  } finally {
+    await ctx.stop();
+  }
+});
+
+test("failed clock sign-in attempts are rate limited", async () => {
+  const ctx = await start({
+    clockLimit: { windowMs: 60_000, max: 100 },
+    clockAuthFailLimit: { windowMs: 60_000, max: 2 },
+  });
+  try {
+    const first = await clock(
+      ctx.base,
+      { worker: "TEST", po: "TEST-001", action: "IN" },
+      { authorization: "Bearer wrong-one" },
+    );
+    const second = await clock(
+      ctx.base,
+      { worker: "TEST", po: "TEST-001", action: "IN" },
+      { authorization: "Bearer wrong-two" },
+    );
+    const third = await clock(
+      ctx.base,
+      { worker: "TEST", po: "TEST-001", action: "IN" },
+      { authorization: "Bearer wrong-three" },
+    );
+    assert.equal(first.status, 401);
+    assert.equal(second.status, 401);
+    assert.equal(third.status, 429);
+  } finally {
+    await ctx.stop();
+  }
+});
+
+test("clock stays closed when ADMIN_PASSWORD is unset", async () => {
+  const ctx = await start({ clockToken: "" });
+  try {
+    const response = await clock(ctx.base, { worker: "TEST", po: "TEST-001", action: "IN" });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: "clock sign-in is not configured" });
   } finally {
     await ctx.stop();
   }
