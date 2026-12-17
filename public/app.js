@@ -32,9 +32,10 @@ function parseWorker(input) {
 
 function parsePo(input) {
   const value = input.trim();
-  if (!value) return { ok: false, error: "PO number / job name is required" };
-  if (hasControl(value)) return { ok: false, error: "PO number / job name contains invalid characters" };
-  if (value.length > PO_MAX) return { ok: false, error: "PO number / job name must be 60 characters or fewer" };
+  if (!value) return { ok: false, error: "PO number is required" };
+  if (hasControl(value)) return { ok: false, error: "PO number contains invalid characters" };
+  if (!/^\d+$/.test(value)) return { ok: false, error: "PO number must be digits only" };
+  if (value.length > PO_MAX) return { ok: false, error: "PO number must be 60 digits or fewer" };
   return { ok: true, value };
 }
 
@@ -144,12 +145,15 @@ async function clock(action) {
 
 clearStoredPin();
 workerInput.value = "";
-poInput.value = readStored(PO_KEY);
+poInput.value = readStored(PO_KEY).replace(/\D/g, "").slice(0, PO_MAX);
 workerInput.addEventListener("input", () => {
   workerInput.value = workerInput.value.replace(/\D/g, "").slice(0, 4);
   sync();
 });
-poInput.addEventListener("input", sync);
+poInput.addEventListener("input", () => {
+  poInput.value = poInput.value.replace(/\D/g, "").slice(0, PO_MAX);
+  sync();
+});
 form.addEventListener("submit", (event) => event.preventDefault());
 inButton.addEventListener("click", () => clock("IN"));
 outButton.addEventListener("click", () => clock("OUT"));
